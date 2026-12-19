@@ -51,7 +51,8 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(
-        Descriptors.NoAssertion, Descriptors.FixedAssertion, Descriptors.MockEcho, Descriptors.SwallowedFailure);
+        Descriptors.NoAssertion, Descriptors.FixedAssertion, Descriptors.MockEcho, Descriptors.SwallowedFailure,
+        Descriptors.ExpectedFromSut, Descriptors.VacuousLoop);
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -84,6 +85,7 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
         var mocks = new MockTracker(operations);
 
         var hasAssertion = HasExpectedExceptionAttribute(method);
+        var assertions = new List<IInvocationOperation>();
         foreach (var op in operations)
         {
             switch (op)
@@ -96,6 +98,8 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
                     hasAssertion = true;
                     CheckFixed(ctx, invocation, mocks);
                     CheckEcho(ctx, invocation, mocks);
+                    CheckExpectedFromSut(ctx, invocation, mocks);
+                    assertions.Add(invocation);
                     break;
 
                 case IInvocationOperation invocation when !hasAssertion && CallsHelperThatAsserts(ctx, invocation, extra):
@@ -111,6 +115,11 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
         if (!hasAssertion && !IsDeclaredNoThrowTest(syntax))
         {
             ctx.ReportDiagnostic(Diagnostic.Create(Descriptors.NoAssertion, syntax.Identifier.GetLocation(), method.Name));
+        }
+
+        if (!HasExpectedExceptionAttribute(method) && !operations.Any(o => o is IThrowOperation))
+        {
+            CheckVacuousLoop(ctx, method, assertions);
         }
     }
 
@@ -399,6 +408,152 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static readonly ImmutableHashSet<string> EqualityAssertions = ImmutableHashSet.Create(
+        StringComparer.Ordinal,
+        "Equal", "StrictEqual", "Equivalent", "AreEqual", "Same", "AreSame", "Be", "BeEquivalentTo", "ShouldBe", "ShouldBeEquivalentTo", "IsEqualTo", "EqualTo");
+
+    private static void CheckExpectedFromSut(SyntaxNodeAnalysisContext ctx, IInvocationOperation invocation, MockTracker mocks)
+    {
+        IOperation? expected = null, actual = null;
+        var method = invocation.TargetMethod;
+
+        if (!EqualityAssertions.Contains(method.Name))
+        {
+            return;
+        }
+
+        var subjects = SubjectArguments(invocation).ToList();
+        if (method.IsExtensionMethod && method.Name.StartsWith("Should", StringComparison.Ordinal) && subjects.Count >= 2)
+        {
+            (actual, expected) = (subjects[0].Value, subjects[1].Value); // actual.ShouldBe(expected)
+        }
+        else if (invocation.Instance is { } assertions && subjects.Count >= 1 &&
+                 Unwrap(assertions) is IInvocationOperation { TargetMethod.Name: "Should" } should && should.Arguments.Length >= 1)
+        {
+            (actual, expected) = (should.Arguments[0].Value, subjects[0].Value); // actual.Should().Be(expected)
+        }
+        else if (invocation.Instance is null && subjects.Count >= 2)
+        {
+            var e = subjects.FirstOrDefault(a => a.Parameter?.Name.StartsWith("expected", StringComparison.OrdinalIgnoreCase) == true) ?? subjects[0];
+            var a = subjects.FirstOrDefault(x => x.Parameter?.Name.StartsWith("actual", StringComparison.OrdinalIgnoreCase) == true) ?? subjects[1];
+            (expected, actual) = (e.Value, a.Value);
+        }
+
+        if (expected is null || actual is null)
+        {
+            return;
+        }
+
+        // Only an expectation that is *named* as one: `var first = h.Hash(x); var second = h.Hash(x)` is a valid determinism test.
+        var expectedLocal = Unwrap(expected) as ILocalReferenceOperation;
+        var expectedIsNamed = expectedLocal is not null && expectedLocal.Local.Name.StartsWith("expected", StringComparison.OrdinalIgnoreCase);
+        var directPair = Unwrap(expected) is IInvocationOperation && Unwrap(actual) is IInvocationOperation;
+        if (!expectedIsNamed && !directPair)
+        {
+            return;
+        }
+
+        var left = mocks.SourceCall(expected);
+        var right = mocks.SourceCall(actual);
+        if (left is null || right is null || !SymbolEqualityComparer.Default.Equals(left.TargetMethod, right.TargetMethod))
+        {
+            return;
+        }
+
+        if (left.TargetMethod.ContainingType?.ContainingNamespace?.ToDisplayString() is { } ns &&
+            (ns == "System" || ns.StartsWith("System.", StringComparison.Ordinal)))
+        {
+            return; // Math.Round(...) on both sides is a different pattern
+        }
+
+        var sameArguments = left.Arguments.Length == right.Arguments.Length &&
+                            left.Arguments.Zip(right.Arguments, (x, y) => SyntaxFactory.AreEquivalent(Unwrap(x.Value).Syntax, Unwrap(y.Value).Syntax)).All(b => b);
+        if (!sameArguments)
+        {
+            return;
+        }
+
+        ctx.ReportDiagnostic(Diagnostic.Create(
+            Descriptors.ExpectedFromSut,
+            expected.Syntax.GetLocation(),
+            Shorten(expected.Syntax),
+            left.TargetMethod.ContainingType?.Name + "." + left.TargetMethod.Name));
+    }
+
+    private static void CheckVacuousLoop(SyntaxNodeAnalysisContext ctx, IMethodSymbol method, List<IInvocationOperation> assertions)
+    {
+        if (assertions.Count == 0)
+        {
+            return;
+        }
+
+        IOperation? firstContainer = null;
+        foreach (var assertion in assertions)
+        {
+            var container = VacuousContainer(assertion);
+            if (container is null)
+            {
+                return; // at least one assertion always runs
+            }
+
+            firstContainer ??= container;
+        }
+
+        var (location, collection) = firstContainer switch
+        {
+            IForEachLoopOperation loop => (((CommonForEachStatementSyntax)loop.Syntax).ForEachKeyword.GetLocation(), loop.Collection),
+            IInvocationOperation all => (all.Syntax.GetLocation(), all.Arguments[0].Value),
+            _ => (firstContainer!.Syntax.GetLocation(), firstContainer),
+        };
+
+        ctx.ReportDiagnostic(Diagnostic.Create(Descriptors.VacuousLoop, location, method.Name, Shorten(Unwrap(collection).Syntax)));
+    }
+
+    /// <summary>The foreach or Assert.All that guards this assertion, unless it iterates a collection written in the test.</summary>
+    private static IOperation? VacuousContainer(IInvocationOperation assertion)
+    {
+        if (IsAllAssertion(assertion))
+        {
+            return IsFixedCollection(assertion.Arguments[0].Value) ? null : assertion;
+        }
+
+        for (IOperation? current = assertion, parent = assertion.Parent; parent is not null; current = parent, parent = parent.Parent)
+        {
+            switch (parent)
+            {
+                case IForEachLoopOperation loop when current == loop.Body:
+                    return IsFixedCollection(loop.Collection) ? null : loop;
+                case IInvocationOperation outer when IsAllAssertion(outer):
+                    return IsFixedCollection(outer.Arguments[0].Value) ? null : outer;
+                case ILoopOperation:
+                    return null; // for/while with explicit bounds: not our concern
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsAllAssertion(IInvocationOperation invocation) =>
+        invocation.Instance is null &&
+        invocation.Arguments.Length >= 2 &&
+        invocation.TargetMethod.ContainingType?.Name.EndsWith("Assert", StringComparison.Ordinal) == true &&
+        invocation.TargetMethod.Name is "All" or "AllItemsAreNotNull" or "AllItemsAreInstancesOfType" or "AllItemsAreUnique";
+
+    private static bool IsFixedCollection(IOperation operation) =>
+        Unwrap(operation) switch
+        {
+            IArrayCreationOperation { Initializer.ElementValues.Length: > 0 } => true,
+            ICollectionExpressionOperation { Elements.Length: > 0 } => true,
+            IObjectCreationOperation { Initializer: { Initializers.Length: > 0 } } => true,
+            ILocalReferenceOperation local => local.Local.DeclaringSyntaxReferences.Any(r =>
+                r.GetSyntax() is Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax { Initializer.Value: { } init } &&
+                init is ArrayCreationExpressionSyntax { Initializer.Expressions.Count: > 0 }
+                    or ImplicitArrayCreationExpressionSyntax
+                    or CollectionExpressionSyntax { Elements.Count: > 0 }
+                    or ObjectCreationExpressionSyntax { Initializer.Expressions.Count: > 0 }),
+            _ => false,
+        };
+
     private static void CheckSwallowed(SyntaxNodeAnalysisContext ctx, ITryOperation tryOperation, ImmutableArray<string> extra)
     {
         foreach (var handler in tryOperation.Catches)
@@ -443,6 +598,11 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
                 if (op is IVariableDeclaratorOperation { Initializer: { } init } d)
                 {
                     _assignments[d.Symbol] = _assignments.TryGetValue(d.Symbol, out var n) ? n + 1 : 1;
+                    if (Unwrap(init.Value) is IInvocationOperation produced)
+                    {
+                        _callLocals[d.Symbol] = produced;
+                    }
+
                     if (IsCreation(init.Value))
                     {
                         _createdLocals.Add(d.Symbol);
@@ -470,6 +630,24 @@ public sealed class PlaceboAnalyzer : DiagnosticAnalyzer
                     }
                 }
             }
+        }
+
+        private readonly Dictionary<ILocalSymbol, IInvocationOperation> _callLocals = new(SymbolEqualityComparer.Default);
+
+        /// <summary>The invocation that produced this value: the call itself, or the single initializer of a local.</summary>
+        public IInvocationOperation? SourceCall(IOperation operation)
+        {
+            var value = Unwrap(operation);
+            if (value is IInvocationOperation call)
+            {
+                return call;
+            }
+
+            return value is ILocalReferenceOperation local &&
+                   _assignments.TryGetValue(local.Local, out var count) && count == 1 &&
+                   _callLocals.TryGetValue(local.Local, out var source)
+                ? source
+                : null;
         }
 
         private static bool IsCreation(IOperation operation) =>

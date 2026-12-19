@@ -22,6 +22,8 @@ internal static class Verify
                 public static void NotNull(object? value) { }
                 public static void Null(object? value) { }
                 public static T Throws<T>(System.Action action) where T : System.Exception => default!;
+                public static void All<T>(System.Collections.Generic.IEnumerable<T> collection, System.Action<T> action) { }
+                public static void NotEmpty(System.Collections.IEnumerable collection) { }
             }
         }
         namespace Xunit.Sdk { public class XunitException : System.Exception { } }
@@ -72,6 +74,9 @@ internal static class Verify
             private readonly IRepo _repo;
             public Service(IRepo repo) => _repo = repo;
             public int Doubled() => _repo.Get() * 2;
+            public int Calc(int x) => x * 2;
+            public static int Twice(int x) => x * 2;
+            public System.Collections.Generic.List<int> Items() => new();
         }
         """;
 

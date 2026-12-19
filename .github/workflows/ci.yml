@@ -14,12 +14,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test Placebo.Analyzers.slnx -c Release
-      - name: Demo project must produce exactly 6 Placebo warnings
+      - name: Demo project must produce exactly 8 Placebo warnings
         run: |
           count=$(dotnet build samples/PlaceboDemo -c Release --no-incremental 2>&1 | grep -oE 'warning PB00[0-9]' | wc -l)
           echo "Placebo warnings: $count"
           # MSBuild prints each warning twice (inline and in the summary)
-          test "$count" -eq 12
+          test "$count" -eq 16
       - run: dotnet pack src/Placebo.Analyzers -c Release -o artifacts
       - uses: actions/upload-artifact@v4
         with:

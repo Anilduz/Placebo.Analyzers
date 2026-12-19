@@ -69,6 +69,29 @@ public class PriceCalculatorTests
         }
     }
 
+    // PB005: the expected value comes from the method under test.
+    [Fact]
+    public void Gross_price_matches_expected()
+    {
+        var calculator = new PriceCalculator(Mock.Of<ITaxRates>());
+        var expected = calculator.Gross(100m, "TR");
+
+        Assert.Equal(expected, calculator.Gross(100m, "TR"));
+    }
+
+    // PB006: passes when the list is empty, which is what a broken query returns.
+    [Fact]
+    public void All_prices_are_positive()
+    {
+        var rates = Substitute.For<ITaxRates>();
+        var prices = new[] { "TR", "DE" }.Where(c => rates.For(c) > 0).Select(c => new PriceCalculator(rates).Gross(100m, c));
+
+        foreach (var price in prices)
+        {
+            Assert.True(price > 0);
+        }
+    }
+
     // Clean: the real class is exercised and its result asserted.
     [Fact]
     public void Gross_price_adds_tax_rate()
