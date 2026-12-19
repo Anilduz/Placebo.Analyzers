@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128;RS2008</NoWarn>
+    <PackageId>Placebo.Analyzers</PackageId>
+    <Description>Roslyn analyzers that catch placebo tests: tests that pass no matter what the code does. Typical output of AI coding agents asked to "make the tests green": no assertions, Assert.True(true), asserting the value a mock was told to return, and try/catch blocks that swallow failures. Works with xUnit, NUnit, MSTest and TUnit, and with Moq, NSubstitute and FakeItEasy.</Description>
+    <PackageTags>roslyn;analyzer;testing;unit-testing;xunit;nunit;mstest;tunit;moq;nsubstitute;ai;copilot;claude;cursor;code-quality</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Anilduz/Placebo.Analyzers</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Anilduz/Placebo.Analyzers</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

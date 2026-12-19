@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Placebo.Analyzers/Placebo.Analyzers.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Placebo.Analyzers.Tests/Placebo.Analyzers.Tests.csproj" />
+  </Folder>
+</Solution>

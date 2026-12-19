@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Authors>Anıl Düz</Authors>
+    <Copyright>Copyright (c) 2026 Anıl Düz</Copyright>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>
