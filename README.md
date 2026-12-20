@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/Anilduz/Placebo.Analyzers/main/assets/placebo.png" width="120" alt="Placebo logo"></p>
+
 # Placebo.Analyzers
 
 Roslyn analyzers that catch **placebo tests**: tests that stay green no matter what the code under test does.
