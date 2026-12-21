@@ -4,7 +4,7 @@
 
 Roslyn analyzers that catch **placebo tests**: tests that stay green no matter what the code under test does.
 
-**Documentation:** [docs.anilduz.com/placebo](https://docs.anilduz.com/placebo/)
+**Documentation:** [anilduz.com/docs/placebo](https://anilduz.com/docs/placebo/)
 
 AI coding agents told to "make the tests pass" are good at producing these. The test looks real, coverage goes up, and nothing is verified. Mutation testing finds them eventually, but slowly. Placebo finds the common shapes at compile time, in the IDE and in CI.
 
@@ -76,7 +76,7 @@ dotnet build samples/PlaceboDemo   # shows the warnings
 
 ## Türkçe
 
-Türkçe özet ve kurulum: [docs.anilduz.com/placebo/turkce.html](https://docs.anilduz.com/placebo/turkce.html)
+Türkçe özet ve kurulum: [anilduz.com/docs/placebo/turkce.html](https://anilduz.com/docs/placebo/turkce.html)
 
 **Placebo.Analyzers**, kod ne yaparsa yapsın yeşil kalan "plasebo" testleri derleme anında yakalayan bir Roslyn analyzer paketidir. AI kod ajanlarına "testleri geçir" dendiğinde sık ortaya çıkan altı kalıbı bulur:
 
