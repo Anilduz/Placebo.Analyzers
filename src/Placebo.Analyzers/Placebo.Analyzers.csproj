@@ -11,7 +11,7 @@
     <Description>Roslyn analyzers that catch placebo tests: tests that pass no matter what the code does. Typical output of AI coding agents asked to "make the tests green": no assertions, Assert.True(true), asserting the value a mock was told to return, and try/catch blocks that swallow failures. Works with xUnit, NUnit, MSTest and TUnit, and with Moq, NSubstitute and FakeItEasy.</Description>
     <PackageTags>roslyn;analyzer;testing;unit-testing;xunit;nunit;mstest;tunit;moq;nsubstitute;ai;copilot;claude;cursor;code-quality</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/Anilduz/Placebo.Analyzers</PackageProjectUrl>
+    <PackageProjectUrl>https://anilduz.com/docs/placebo/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Anilduz/Placebo.Analyzers</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
